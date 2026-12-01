@@ -25,6 +25,7 @@ from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
 try:
+    from . import theme
     from .goku_settings import choose_goku_delay
     from .goku_effect import (
         GokuGestureGate, GokuPoseRecognizer, GokuTeleport, HOLD_SECONDS,
@@ -36,6 +37,7 @@ try:
     )
     from .vanish_sound import SOUND_PATH, TELEPORT_SOUND_PATH, VanishSound
 except ImportError:
+    import theme
     from goku_settings import choose_goku_delay
     from goku_effect import (
         GokuGestureGate, GokuPoseRecognizer, GokuTeleport, HOLD_SECONDS,
@@ -133,35 +135,36 @@ def choose_mode() -> str | None:
     selected = [None]
     row_step = 115
     card_height = 94
-    window = np.zeros((120 + len(MODES) * row_step + 25, 700, 3), dtype=np.uint8)
-    window[:] = (26, 29, 34)
-    cv2.putText(window, "CHOOSE YOUR VANISH", (68, 88),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.85, (236, 239, 242), 2, cv2.LINE_AA)
+    window = np.full((120 + len(MODES) * row_step + 25, 700, 3), theme.BACKGROUND, np.uint8)
+    cv2.putText(window, "CHOOSE YOUR VANISH", (65, 80),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.85, theme.TEXT, 2, cv2.LINE_AA)
+    cv2.rectangle(window, (65, 92), (128, 95), theme.ACCENT, -1)
     labels = {
         "naruto": ("NARUTO VANISH", "Palms together  /  smoke and log"),
         "goku": ("GOKU", "Two fingers on forehead  /  adjustable hold time"),
     }
     buttons = tuple(
-        (mode, f"{index}  {labels[mode][0]}", labels[mode][1], 65,
-         120 + (index - 1) * row_step)
+        (mode, str(index), *labels[mode], 65, 120 + (index - 1) * row_step)
         for index, mode in enumerate(MODES, 1)
     )
-    for mode, heading, detail, left, top in buttons:
-        right = left + 570
-        cv2.rectangle(window, (left, top), (right, top + card_height),
-                      (48, 54, 62), -1, cv2.LINE_AA)
-        cv2.rectangle(window, (left, top), (right, top + card_height),
-                      (111, 142, 153), 2, cv2.LINE_AA)
-        cv2.putText(window, heading, (left + 18, top + 34),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.77,
-                    (240, 245, 247), 2, cv2.LINE_AA)
-        cv2.putText(window, detail, (left + 18, top + 62),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.53,
-                    (179, 195, 201), 1, cv2.LINE_AA)
+    for mode, number, heading, detail, left, top in buttons:
+        cv2.rectangle(window, (left, top), (left + 570, top + card_height), theme.SURFACE, -1)
+        cv2.rectangle(window, (left, top), (left + 5, top + card_height), theme.ACCENT, -1)
+        cv2.rectangle(window, (91, top + 22), (140, top + 71), theme.ACCENT, -1)
+        (digit_width, digit_height), _ = cv2.getTextSize(
+            number, cv2.FONT_HERSHEY_SIMPLEX, 0.9, 2)
+        cv2.putText(window, number, (116 - digit_width // 2, top + 47 + digit_height // 2),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.9, theme.BACKGROUND, 2, cv2.LINE_AA)
+        cv2.putText(window, heading, (162, top + 40),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.77, theme.TEXT, 2, cv2.LINE_AA)
+        cv2.putText(window, detail, (162, top + 68),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.53, theme.MUTED, 1, cv2.LINE_AA)
+    cv2.putText(window, "Press 1 or 2 to choose  |  Q to quit", (65, 358),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.45, theme.FAINT, 1, cv2.LINE_AA)
 
     def on_mouse(event, x, y, flags, userdata):
         if event == cv2.EVENT_LBUTTONUP:
-            for mode, _, _, left, top in buttons:
+            for mode, *_, left, top in buttons:
                 right = left + 570
                 if left <= x <= right and top <= y <= top + card_height:
                     selected[0] = mode
@@ -218,12 +221,13 @@ def choose_camera(initial_index: int = 0, mirror: bool = True) -> int | None:
                 preview_ready = False
                 read_failures = 0
 
-            window = np.full((560, 780, 3), (26, 29, 34), dtype=np.uint8)
-            cv2.putText(window, "CHOOSE THE WEBCAM", (70, 59),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.86, (236, 239, 242), 2, cv2.LINE_AA)
-            cv2.putText(window, "0-9 or A/D change  |  ENTER confirm  |  R retry", (70, 82),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.43, (179, 195, 201), 1, cv2.LINE_AA)
-            cv2.rectangle(window, (69, 94), (711, 456), (111, 142, 153), 2)
+            window = np.full((560, 780, 3), theme.BACKGROUND, dtype=np.uint8)
+            cv2.putText(window, "CHOOSE THE WEBCAM", (70, 52),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.86, theme.TEXT, 2, cv2.LINE_AA)
+            cv2.rectangle(window, (70, 62), (127, 65), theme.ACCENT, -1)
+            cv2.putText(window, "0-9 or A/D change  |  ENTER confirm  |  R retry", (70, 84),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.43, theme.MUTED, 1, cv2.LINE_AA)
+            cv2.rectangle(window, (69, 94), (711, 456), theme.FRAME, 2)
             if capture is not None:
                 ok, frame = capture.read()
                 if ok:
@@ -242,19 +246,25 @@ def choose_camera(initial_index: int = 0, mirror: bool = True) -> int | None:
                 message = ("Waiting for the webcam signal..." if capture is not None
                            else "No signal from this webcam")
                 cv2.putText(window, message, (125, 277),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.72, (179, 195, 201), 2, cv2.LINE_AA)
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.72, theme.MUTED, 2, cv2.LINE_AA)
 
             for left, right, label in ((70, 165, "-"), (180, 275, "+")):
-                cv2.rectangle(window, (left, 472), (right, 535), (48, 54, 62), -1)
-                cv2.rectangle(window, (left, 472), (right, 535), (111, 142, 153), 2)
+                cv2.rectangle(window, (left, 472), (right, 535), theme.SURFACE, -1)
+                cv2.rectangle(window, (left, 472), (right, 535), theme.OUTLINE, 2)
                 cv2.putText(window, label, (left + 35, 516), cv2.FONT_HERSHEY_SIMPLEX,
-                            1.0, (240, 245, 247), 2, cv2.LINE_AA)
+                            1.0, theme.TEXT, 2, cv2.LINE_AA)
             cv2.putText(window, f"CAM {selected[0]}", (302, 514),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.72, (240, 245, 247), 2, cv2.LINE_AA)
-            button_color = (78, 132, 124) if preview_ready else (48, 54, 62)
-            cv2.rectangle(window, (445, 472), (710, 535), button_color, -1)
-            cv2.putText(window, "USE THIS WEBCAM", (464, 511),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.57, (240, 245, 247), 2, cv2.LINE_AA)
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.72, theme.ACCENT, 2, cv2.LINE_AA)
+            if preview_ready:
+                cv2.rectangle(window, (445, 472), (710, 535), theme.ACCENT, -1)
+                caption_color = theme.BACKGROUND
+            else:
+                cv2.rectangle(window, (445, 472), (710, 535), theme.SURFACE, -1)
+                cv2.rectangle(window, (445, 472), (710, 535), theme.OUTLINE, 2)
+                caption_color = theme.MUTED
+            caption_width = cv2.getTextSize("USE THIS WEBCAM", cv2.FONT_HERSHEY_SIMPLEX, 0.57, 2)[0][0]
+            cv2.putText(window, "USE THIS WEBCAM", ((445 + 710) // 2 - caption_width // 2, 511),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.57, caption_color, 2, cv2.LINE_AA)
             cv2.imshow(title, window)
 
             key = cv2.waitKey(30) & 0xFF

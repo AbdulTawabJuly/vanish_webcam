@@ -7,6 +7,7 @@ from unittest.mock import Mock, call, patch
 
 import numpy as np
 
+from local_app import theme
 from local_app import vanish_cam as app
 
 
@@ -80,11 +81,54 @@ class MenuTests(unittest.TestCase):
              patch.object(app.cv2, "getWindowProperty", return_value=1):
             texts = drawn_texts(app.choose_mode)
         self.assertEqual([text for _, text, _, _ in texts], [
-            "CHOOSE YOUR VANISH", "1  NARUTO VANISH", "Palms together  /  smoke and log",
-            "2  GOKU", "Two fingers on forehead  /  adjustable hold time",
+            "CHOOSE YOUR VANISH",
+            "1", "NARUTO VANISH", "Palms together  /  smoke and log",
+            "2", "GOKU", "Two fingers on forehead  /  adjustable hold time",
+            "Press 1 or 2 to choose  |  Q to quit",
         ])
         for window_width, text, left, width in texts:
             self.assertLessEqual(left + width, window_width - 65, text)
+
+    def menu_window(self):
+        shown = []
+        with patch.object(app.cv2, "namedWindow"), patch.object(app.cv2, "setMouseCallback"), \
+             patch.object(app.cv2, "imshow", side_effect=lambda name, image: shown.append(image.copy())), \
+             patch.object(app.cv2, "destroyWindow"), \
+             patch.object(app.cv2, "waitKey", return_value=ord("1")), \
+             patch.object(app.cv2, "getWindowProperty", return_value=1):
+            app.choose_mode()
+        return shown[0]
+
+    def test_menu_uses_midnight_gold(self):
+        window = self.menu_window()
+        self.assertEqual(tuple(window[5, 5]), theme.BACKGROUND)
+        for top in (120, 235):
+            self.assertEqual(tuple(window[top + 47, 67]), theme.ACCENT)  # Stripe.
+            self.assertEqual(tuple(window[top + 24, 93]), theme.ACCENT)  # Badge corner.
+            self.assertEqual(tuple(window[top + 47, 600]), theme.SURFACE)  # Card body.
+
+    def test_menu_digit_sits_inside_its_badge(self):
+        with patch.object(app.cv2, "namedWindow"), patch.object(app.cv2, "setMouseCallback"), \
+             patch.object(app.cv2, "imshow"), patch.object(app.cv2, "destroyWindow"), \
+             patch.object(app.cv2, "waitKey", return_value=ord("1")), \
+             patch.object(app.cv2, "getWindowProperty", return_value=1):
+            texts = drawn_texts(app.choose_mode)
+        digits = [(left, width) for _, text, left, width in texts if text in ("1", "2")]
+        self.assertEqual(len(digits), 2)
+        for left, width in digits:
+            self.assertGreaterEqual(left, 91)
+            self.assertLessEqual(left + width, 140)
+
+    def test_clicking_a_card_selects_it(self):
+        callback = []
+        with patch.object(app.cv2, "namedWindow"), \
+             patch.object(app.cv2, "setMouseCallback", side_effect=lambda name, fn: callback.append(fn)), \
+             patch.object(app.cv2, "imshow", side_effect=lambda *_: callback[0](
+                 app.cv2.EVENT_LBUTTONUP, 400, 280, 0, None)), \
+             patch.object(app.cv2, "destroyWindow"), \
+             patch.object(app.cv2, "waitKey", return_value=255), \
+             patch.object(app.cv2, "getWindowProperty", return_value=1):
+            self.assertEqual(app.choose_mode(), "goku")
 
     def test_camera_picker_text_fits(self):
         camera = Mock()
@@ -103,6 +147,45 @@ class MenuTests(unittest.TestCase):
             drawn = [text for _, text, _, _ in texts]
             self.assertIn("CHOOSE THE WEBCAM", drawn)
             self.assertIn("USE THIS WEBCAM", drawn)
+            for _, text, left, width in texts:
+                if text == "USE THIS WEBCAM":  # Caption stays inside its button.
+                    self.assertGreaterEqual(left, 445)
+                    self.assertLessEqual(left + width, 700)
+
+    def picker_window(self, read_result):
+        camera = Mock()
+        camera.read.return_value = read_result
+        shown = []
+        with patch.object(app, "open_camera", return_value=camera), \
+             patch.object(app.cv2, "namedWindow"), patch.object(app.cv2, "setMouseCallback"), \
+             patch.object(app.cv2, "imshow", side_effect=lambda name, image: shown.append(image.copy())), \
+             patch.object(app.cv2, "destroyWindow"), \
+             patch.object(app.cv2, "getWindowProperty", return_value=1), \
+             patch.object(app.cv2, "waitKey", side_effect=(27,)):
+            app.choose_camera()
+        return shown[0]
+
+    def test_camera_picker_uses_midnight_gold(self):
+        window = self.picker_window((True, np.zeros((24, 40, 3), np.uint8)))
+        self.assertEqual(tuple(window[5, 5]), theme.BACKGROUND)
+        self.assertEqual(tuple(window[476, 449]), theme.ACCENT)  # Ready: main button lit.
+
+    def test_camera_picker_caption_is_centred(self):
+        camera = Mock()
+        camera.read.return_value = (True, np.zeros((24, 40, 3), np.uint8))
+        with patch.object(app, "open_camera", return_value=camera), \
+             patch.object(app.cv2, "namedWindow"), patch.object(app.cv2, "setMouseCallback"), \
+             patch.object(app.cv2, "imshow"), patch.object(app.cv2, "destroyWindow"), \
+             patch.object(app.cv2, "getWindowProperty", return_value=1), \
+             patch.object(app.cv2, "waitKey", side_effect=(27,)):
+            texts = drawn_texts(app.choose_camera)
+        left, width = next((left, width) for _, text, left, width in texts
+                           if text == "USE THIS WEBCAM")
+        self.assertLessEqual(abs(left + width / 2 - (445 + 710) / 2), 1)
+
+    def test_camera_picker_button_waits_for_signal(self):
+        window = self.picker_window((False, None))
+        self.assertEqual(tuple(window[476, 449]), theme.SURFACE)
 
     def test_removed_modes_are_rejected_on_command_line(self):
         for mode in ("normal", "particles", "itachi"):
